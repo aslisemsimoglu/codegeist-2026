@@ -1,0 +1,14 @@
+# Normalize text files across development platforms.
+* text=auto eol=lf
+
+# Windows command scripts.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary assets.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.pdf binary
+*.woff2 binary
