@@ -100,7 +100,7 @@ and issue panel modules. Product capabilities are under development.
 
 ## Development Team
 
-- Asli Semsimoglu
+- Aslı Şemşimoğlu
 - Beyza
 
 ## Hackathon
