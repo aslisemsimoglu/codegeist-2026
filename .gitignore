@@ -158,3 +158,5 @@ vite.config.ts.timestamp-*
 
 # Forge local runtime files
 .forge/
+
+/app/src/generated/core/

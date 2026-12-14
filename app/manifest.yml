@@ -1,11 +1,14 @@
 modules:
+  sql:
+    - key: main
+      engine: mysql
   jira:globalPage:
     - key: jira-global-page
       resource: main-ui-kit/entry
       resolver:
         function: resolver
       render: native
-      title: Decision Drift
+      title: Decision Drift Backend Probe
   jira:issuePanel:
     - key: jira-issue-panel
       resource: main-ui-kit/entry-2
@@ -16,7 +19,7 @@ modules:
       icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
   function:
     - key: resolver
-      handler: jira-global-page.handler
+      handler: backend-runtime-probe.handler
     - key: resolver-2
       handler: jira-issue-panel.handler
 resources:
@@ -31,3 +34,6 @@ app:
     memoryMB: 256
     architecture: arm64
   id: ari:cloud:ecosystem::app/decef80d-cb5d-42be-b1ad-fbdcaa0c8b47
+permissions:
+  scopes:
+    - read:jira-work
