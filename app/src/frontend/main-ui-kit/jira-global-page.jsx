@@ -116,7 +116,9 @@ const App = () => {
   const handleCheck = async () => {
     setIsChecking(true);
     try {
-      await checkDecision(decisions[0].id);
+            // One check evaluates a whole project, so check one decision per project.
+      const idByProject = new Map(decisions.map((d) => [d.projectId, d.id]));
+      await Promise.all([...idByProject.values()].map(checkDecision));
       await loadDecisions();
     } catch (e) {
       setError(e.message);

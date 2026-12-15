@@ -22,5 +22,5 @@ export const getDecisionsForIssue = (issueKey) =>
 export const createDecision = (payload) =>
   callResolver('createDecision', payload);
 
-// Reads Jira again and re-evaluates every decision, not only the given one.
+// Reads Jira again and re-evaluates every decision in the same project.
 export const checkDecision = (id) => callResolver('checkDecision', { id });
