@@ -15,6 +15,7 @@ const STATUS_APPEARANCE = {
   VALID: 'success', // green
   DRIFTED: 'removed', // red
   AT_RISK: 'moved', // yellow
+  UNKNOWN: 'default', // grey: Jira has no due date to compare
 };
 
 // Temporary stand-in for the future `getDecisionsForIssue` resolver.
