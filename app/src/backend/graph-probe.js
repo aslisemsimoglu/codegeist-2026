@@ -1,8 +1,8 @@
 import api, { route } from '@forge/api';
 
 const QUERY = `
-query DecisionDriftMilestone($ids: [ID!]!) {
-    objects(ids: $ids) {
+query DecisionDrift_GetMilestoneContext($id: ID!) {
+    objects(ids: [$id]) {
         id
         data {
             __typename
@@ -10,9 +10,21 @@ query DecisionDriftMilestone($ids: [ID!]!) {
                 id
                 issueId
                 key
-                summary
                 dueAt
             }
+        }
+    }
+    jiraWorkItemHierarchy(id: $id, first: 25) {
+        edges {
+            node {
+                ... on JiraWorkItem {
+                    id
+                    key
+                }
+            }
+        }
+        pageInfo {
+            hasNextPage
         }
     }
 }
@@ -45,16 +57,14 @@ export async function graphProbe(context) {
             `ari:cloud:jira:${context.cloudId}:issue/${issue.id}`;
 
         const response = await api.asUser()
-            .requestTeamworkGraph(QUERY, {
-                ids: [ari]
-            });
+            .requestTeamworkGraph(QUERY, { id: ari }, "DecisionDrift_GetMilestoneContext");
 
         const body = await response.json();
 
         if (body.errors?.length) {
-            const errors = body.errors.map(error => ({
-                code: error.extensions?.code ?? 'UNKNOWN',
-                message: String(error.message ?? '')
+            const errors = body.errors.map(e => ({
+                code: e.extensions?.code ?? 'UNKNOWN',
+                message: String(e.message ?? '')
                     .replace(/ari:[^\s"']+/g, '[ARI]')
                     .slice(0, 250)
             }));
@@ -77,34 +87,57 @@ export async function graphProbe(context) {
             return 'GRAPH: INVALID_RESPONSE';
         }
 
-        const object = objects.find(
-            entry => entry?.id === ari
-        );
+        const item = objects.find(
+            x => x?.id === ari
+        )?.data;
 
-        if (!object?.data) {
+        if (!item) {
             return 'GRAPH: ITEM_NOT_AVAILABLE';
         }
 
-        const item = object.data;
-
         if (
             item.__typename !== 'JiraWorkItem' ||
+            item.id !== ari ||
             item.key !== issue.key ||
             String(item.issueId) !== String(issue.id)
         ) {
             return 'GRAPH: IDENTITY_MISMATCH';
         }
 
+        const hierarchy = body?.data?.jiraWorkItemHierarchy;
+
+        if (
+            !Array.isArray(hierarchy?.edges) ||
+            typeof hierarchy?.pageInfo?.hasNextPage !== 'boolean'
+        ) {
+            return 'GRAPH: HIERARCHY_UNAVAILABLE';
+        }
+
+        const related = [...new Set(
+            hierarchy.edges
+                .map(e => e?.node)
+                .filter(n => n?.id !== ari &&
+                    /^KAN-\d+$/.test(n?.key ?? ''))
+                .map(n => n.key)
+        )];
+
         const due = typeof item.dueAt === 'string'
             ? item.dueAt.slice(0, 10)
             : 'UNKNOWN';
 
-        console.log('DD_GRAPH_SUCCESS', item.key);
+        console.log(
+            'DD_GRAPH_SUCCESS',
+            'RELATED_COUNT',
+            related.length
+        );
 
         return [
             'GRAPH: PASS',
             `GRAPH_ISSUE: ${item.key}`,
-            `GRAPH_DUE: ${due}`
+            `GRAPH_DUE: ${due}`,
+            `GRAPH_RELATED: ${related.length}`,
+            `GRAPH_LINKS: ${related.join(', ') || 'NONE'}`,
+            `GRAPH_MORE: ${hierarchy.pageInfo.hasNextPage}`
         ].join(' | ');
 
     } catch (error) {

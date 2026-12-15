@@ -107,3 +107,4 @@ permissions:
       allowImpersonation: true
     write:jira-work:
       allowImpersonation: true
+    read:graph:issue:jira: {}
