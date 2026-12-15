@@ -24,7 +24,7 @@ export async function runDecisionWorkspaceProbe(context) {
   const seed=await service.seedDemo(a);
   const decisions=await service.listDecisions(a);
   // Exercise the same service that the future UI calls; refresh actual persisted state.
-  const newEvents=decisions.length && !seed.created ? await service.checkDecision(a,decisions[0].id) : [];
+  const newEvents=decisions.length && !seed.created && process.env.DD_MONITOR_ACTOR !== a ? await service.checkDecision(a,decisions[0].id) : [];
   const stored=await service.listDecisions(a);
   const related=await service.getDecisionsForIssue(a,'KAN-1');
   const detail=stored.length ? await service.getDecision(a,stored[0].id) : null;

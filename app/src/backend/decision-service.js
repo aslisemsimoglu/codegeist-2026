@@ -66,12 +66,12 @@ export function createDecisionService({store, read, now=()=>new Date().toISOStri
     if(refs.size>25) fail('LIMIT','Jira source limit reached.');
     return {id,title,description,ownerAccountId:actor,status:'UNKNOWN',healthScore:null,dependsOn:[...dependsOn],reviewIssueKey:null,confluencePageId:null,contextSnapshot:null,riskSources:[],createdAt:at,updatedAt:at,assumptions};
   }
-  async function evaluate(state,reader) {
+  async function evaluate(state,reader,trigger='MANUAL') {
     const byId=await evaluateBatch(state.decisions.map(d=>({id:d.id,dependsOn:d.dependsOn,assumptions:d.assumptions.map(a=>({id:a.id,issueRef:a.source.issueId,operator:a.operator,expectedValue:a.expectedValue,toleranceDays:a.toleranceDays,weight:a.weight}))})),reader);
     const events=[], at=now();
     const decisions=state.decisions.map((d,i)=>{
       const r=byId[i];
-      const push=(type,a=null,root=null)=>events.push({id:uuid(),decisionId:d.id,assumptionId:a?.id??null,type,expectedValue:a?.expectedValue??null,observedValue:a?.lastObservedValue??null,driftScore:a?.driftScore??null,propagatedFromDecisionId:root,trigger:'MANUAL',detectedAt:at});
+      const push=(type,a=null,root=null)=>events.push({id:uuid(),decisionId:d.id,assumptionId:a?.id??null,type,expectedValue:a?.expectedValue??null,observedValue:a?.lastObservedValue??null,driftScore:a?.driftScore??null,propagatedFromDecisionId:root,trigger,detectedAt:at});
       const assumptions=d.assumptions.map((a,j)=>{
         const m=r.assumptions[j];
         const updated={...a,source:{...a.source,issueKey:m.measurement.issueKey??a.source.issueKey},lastObservedValue:m.measurement.observedValue,status:m.status,driftScore:m.driftScore,lastCheckedAt:at};
@@ -93,9 +93,10 @@ export function createDecisionService({store, read, now=()=>new Date().toISOStri
     const saved=await store.save(actor,before,next);
     return locate(saved,d.id);
   }
-  async function check(actor,id) {
+  async function check(actor,id,trigger='MANUAL') {
     const reader=cachedReader(), before=await load(actor,reader); locate(before,id);
-    const next=await evaluate(before,reader); await store.save(actor,before,next);
+    if(!['MANUAL','JIRA_UPDATE'].includes(trigger)) fail('INVALID_INPUT','Invalid trigger.');
+    const next=await evaluate(before,reader,trigger); await store.save(actor,before,next);
     return next.newEvents; // full graph transitions, including downstream decisions
   }
   return {

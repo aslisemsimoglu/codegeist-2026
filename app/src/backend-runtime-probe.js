@@ -1,3 +1,5 @@
+import { monitorStatus } from './backend/monitor-runtime.js';
+import { graphProbe } from './backend/graph-probe.js';
 import {
     registerDecisionResolvers,
     runDecisionWorkspaceProbe
@@ -108,6 +110,8 @@ resolver.define('getText', async ({ context }) => {
             try {
                 const workspace = await runDecisionWorkspaceProbe(context);
                 output.push(workspace);
+                output.push(await monitorStatus(context));
+                output.push(await graphProbe(context));
             } catch (error) {
                 output.push('WORKSPACE: FAIL');
                 console.error('DD_WORKSPACE_PROBE_FAILED');

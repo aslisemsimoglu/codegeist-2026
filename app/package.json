@@ -16,6 +16,9 @@
     "test:core": "node --test tests/core/drift.test.mjs tests/core/propagation.test.mjs tests/core/evaluation-batch.test.mjs",
     "build:core": "tsc -p tsconfig.core.json --noEmit false --noEmitOnError true --rewriteRelativeImportExtensions true --rootDir src/core --outDir src/generated/core",
     "test:persistence": "node --test tests/backend/persistence-probe.test.mjs",
-    "test:services": "node --test tests/backend/decision-service.test.mjs"
+    "test:services": "node --test tests/backend/decision-service.test.mjs",
+    "test:monitor": "node --test tests/backend/monitor-auditor.test.mjs",
+    "test:surfaces": "node --test tests/backend/surface-contract.test.mjs",
+    "test:all": "node --test tests/core/*.mjs tests/backend/*.mjs"
   }
 }
