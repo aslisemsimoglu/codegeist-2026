@@ -1,39 +1,47 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
   EmptyState,
   Inline,
   Lozenge,
+  SectionMessage,
+  Spinner,
   Stack,
   Strong,
   Text,
   useProductContext,
 } from '@forge/react';
-import { MOCK_DECISIONS } from './mock-decisions';
-
-// Maps a decision status (from the data contract) to a Lozenge colour.
-const STATUS_APPEARANCE = {
-  VALID: 'success', // green
-  DRIFTED: 'removed', // red
-  AT_RISK: 'moved', // yellow
-  UNKNOWN: 'default', // grey: Jira has no due date to compare
-};
-
-// Temporary stand-in for the future `getDecisionsForIssue` resolver.
-// Returns every decision that has at least one assumption using this issue.
-const getDecisionsForIssue = (issueKey) =>
-  MOCK_DECISIONS.filter((decision) =>
-    decision.assumptions.some((a) => a.source.issueKey === issueKey)
-  );
+import { getDecisionsForIssue } from './decision-api';
+import { STATUS_APPEARANCE } from './decision-status';
 
 const App = () => {
   // Forge tells us which Jira issue the panel is opened on.
   const context = useProductContext();
-  if (!context) {
-    return <Text>Loading...</Text>;
+  const issueKey = context?.extension?.issue?.key;
+
+  const [decisions, setDecisions] = useState(null); // null = still loading
+  const [error, setError] = useState(null);
+
+  // Load the decisions as soon as the issue key is known.
+  useEffect(() => {
+    if (!issueKey) {
+      return;
+    }
+    getDecisionsForIssue(issueKey)
+      .then(setDecisions)
+      .catch((e) => setError(e.message));
+  }, [issueKey]);
+
+  if (error) {
+    return (
+      <SectionMessage appearance="error" title="Could not load decisions">
+        <Text>{error}</Text>
+      </SectionMessage>
+    );
   }
 
-  const issueKey = context.extension.issue.key;
-  const decisions = getDecisionsForIssue(issueKey);
+  if (!decisions) {
+    return <Spinner label="Loading decisions" />;
+  }
 
   if (decisions.length === 0) {
     return (
@@ -61,7 +69,8 @@ const App = () => {
             .map((a) => (
               <Text key={a.id}>
                 {a.description}: expected {a.source.field} {a.operator}{' '}
-                {a.expectedValue}, now {a.lastObservedValue}
+                {a.expectedValue}, last checked value{' '}
+                {a.lastObservedValue ?? 'not set'}
               </Text>
             ))}
         </Stack>
