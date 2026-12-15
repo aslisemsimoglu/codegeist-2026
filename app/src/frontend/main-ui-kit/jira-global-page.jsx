@@ -1,12 +1,15 @@
-import React from 'react';
+import React, { useState } from 'react';
 import ForgeReconciler, {
+  Button,
   DynamicTable,
   Heading,
   Inline,
   Lozenge,
+  ModalTransition,
   Stack,
   Text,
 } from '@forge/react';
+import { CreateDecisionForm } from './create-decision-form';
 import { MOCK_DECISIONS } from './mock-decisions';
 
 // Status order used in the summary row.
@@ -20,7 +23,7 @@ const STATUS_APPEARANCE = {
   UNKNOWN: 'default', // grey: Jira has no due date to compare
 };
 
-// Counts decisions per status, e.g. { VALID: 1, DRIFTED: 1, AT_RISK: 1, UNKNOWN: 1 }.
+// Counts decisions per status, e.g. { VALID: 1, DRIFTED: 1, AT_RISK: 1, UNKNOWN: 0 }.
 const countByStatus = (decisions) => {
   const counts = {};
   STATUSES.forEach((status) => {
@@ -30,13 +33,13 @@ const countByStatus = (decisions) => {
 };
 
 // Turns a list of decision IDs into readable titles for the "Depends on" column.
-const titlesFor = (ids) => {
+const titlesFor = (ids, decisions) => {
   if (ids.length === 0) {
     return '-';
   }
   return ids
     .map((id) => {
-      const found = MOCK_DECISIONS.find((d) => d.id === id);
+      const found = decisions.find((d) => d.id === id);
       return found ? found.title : id;
     })
     .join(', ');
@@ -53,38 +56,71 @@ const head = {
 };
 
 // Table rows: one row per decision, cells in the same order as the header.
-const rows = MOCK_DECISIONS.map((decision) => {
-  const brokenCount = decision.assumptions.filter(
-    (a) => a.status === 'BROKEN'
-  ).length;
+const buildRows = (decisions) =>
+  decisions.map((decision) => {
+    const brokenCount = decision.assumptions.filter(
+      (a) => a.status === 'BROKEN'
+    ).length;
 
+    return {
+      key: decision.id,
+      cells: [
+        { key: 'title', content: decision.title },
+        {
+          key: 'status',
+          content: (
+            <Lozenge appearance={STATUS_APPEARANCE[decision.status]}>
+              {decision.status}
+            </Lozenge>
+          ),
+        },
+        {
+          key: 'assumptions',
+          content: `${brokenCount} / ${decision.assumptions.length}`,
+        },
+        { key: 'dependsOn', content: titlesFor(decision.dependsOn, decisions) },
+      ],
+    };
+  });
+
+// Temporary stand-in for the `createDecision` resolver.
+// The real backend reads Jira and sets the status; the mock cannot, so it stays UNKNOWN.
+const createMockDecision = (payload) => {
+  const id = `dec-${Date.now()}`;
   return {
-    key: decision.id,
-    cells: [
-      { key: 'title', content: decision.title },
-      {
-        key: 'status',
-        content: (
-          <Lozenge appearance={STATUS_APPEARANCE[decision.status]}>
-            {decision.status}
-          </Lozenge>
-        ),
-      },
-      {
-        key: 'assumptions',
-        content: `${brokenCount} / ${decision.assumptions.length}`,
-      },
-      { key: 'dependsOn', content: titlesFor(decision.dependsOn) },
-    ],
+    ...payload,
+    id,
+    status: 'UNKNOWN',
+    reviewIssueKey: null,
+    assumptions: payload.assumptions.map((assumption, index) => ({
+      ...assumption,
+      id: `${id}-asm-${index + 1}`,
+      lastObservedValue: null,
+      status: 'UNKNOWN',
+    })),
   };
-});
+};
 
 const App = () => {
-  const counts = countByStatus(MOCK_DECISIONS);
+  const [decisions, setDecisions] = useState(MOCK_DECISIONS);
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const counts = countByStatus(decisions);
+
+  const closeForm = () => setIsFormOpen(false);
+
+  const handleCreate = (payload) => {
+    setDecisions((current) => [...current, createMockDecision(payload)]);
+    closeForm();
+  };
 
   return (
     <Stack space="space.300">
-      <Heading size="large">Decision health</Heading>
+      <Inline spread="space-between" alignBlock="center">
+        <Heading size="large">Decision health</Heading>
+        <Button appearance="primary" onClick={() => setIsFormOpen(true)}>
+          Create decision
+        </Button>
+      </Inline>
 
       {/* Summary: one coloured label + count per status */}
       <Inline space="space.300">
@@ -96,7 +132,21 @@ const App = () => {
         ))}
       </Inline>
 
-      <DynamicTable caption="All decisions" head={head} rows={rows} />
+      <DynamicTable
+        caption="All decisions"
+        head={head}
+        rows={buildRows(decisions)}
+      />
+
+      <ModalTransition>
+        {isFormOpen && (
+          <CreateDecisionForm
+            decisions={decisions}
+            onCreate={handleCreate}
+            onClose={closeForm}
+          />
+        )}
+      </ModalTransition>
     </Stack>
   );
 };
