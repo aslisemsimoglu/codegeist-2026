@@ -1,27 +1,22 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
   Button,
+  ButtonGroup,
   DynamicTable,
+  EmptyState,
   Heading,
   Inline,
+  LoadingButton,
   Lozenge,
   ModalTransition,
+  SectionMessage,
+  Spinner,
   Stack,
   Text,
 } from '@forge/react';
 import { CreateDecisionForm } from './create-decision-form';
-import { MOCK_DECISIONS } from './mock-decisions';
-
-// Status order used in the summary row.
-const STATUSES = ['VALID', 'DRIFTED', 'AT_RISK', 'UNKNOWN'];
-
-// Maps a decision status (from the data contract) to a Lozenge colour.
-const STATUS_APPEARANCE = {
-  VALID: 'success', // green
-  DRIFTED: 'removed', // red
-  AT_RISK: 'moved', // yellow
-  UNKNOWN: 'default', // grey: Jira has no due date to compare
-};
+import { checkDecision, createDecision, listDecisions } from './decision-api';
+import { STATUSES, STATUS_APPEARANCE } from './decision-status';
 
 // Counts decisions per status, e.g. { VALID: 1, DRIFTED: 1, AT_RISK: 1, UNKNOWN: 0 }.
 const countByStatus = (decisions) => {
@@ -45,11 +40,16 @@ const titlesFor = (ids, decisions) => {
     .join(', ');
 };
 
+// The score is null when Jira has no due date to compare.
+const formatHealth = (score) =>
+  score === null ? 'Unknown' : `${Math.round(score)} / 100`;
+
 // Table header: one cell per column.
 const head = {
   cells: [
     { key: 'title', content: 'Decision' },
     { key: 'status', content: 'Status' },
+    { key: 'health', content: 'Health' },
     { key: 'assumptions', content: 'Broken assumptions' },
     { key: 'dependsOn', content: 'Depends on' },
   ],
@@ -74,6 +74,7 @@ const buildRows = (decisions) =>
             </Lozenge>
           ),
         },
+        { key: 'health', content: formatHealth(decision.healthScore) },
         {
           key: 'assumptions',
           content: `${brokenCount} / ${decision.assumptions.length}`,
@@ -83,44 +84,79 @@ const buildRows = (decisions) =>
     };
   });
 
-// Temporary stand-in for the `createDecision` resolver.
-// The real backend reads Jira and sets the status; the mock cannot, so it stays UNKNOWN.
-const createMockDecision = (payload) => {
-  const id = `dec-${Date.now()}`;
-  return {
-    ...payload,
-    id,
-    status: 'UNKNOWN',
-    reviewIssueKey: null,
-    assumptions: payload.assumptions.map((assumption, index) => ({
-      ...assumption,
-      id: `${id}-asm-${index + 1}`,
-      lastObservedValue: null,
-      status: 'UNKNOWN',
-    })),
-  };
-};
-
 const App = () => {
-  const [decisions, setDecisions] = useState(MOCK_DECISIONS);
+  const [decisions, setDecisions] = useState(null); // null = not loaded yet
+  const [error, setError] = useState(null);
+  const [isChecking, setIsChecking] = useState(false);
   const [isFormOpen, setIsFormOpen] = useState(false);
-  const counts = countByStatus(decisions);
 
-  const closeForm = () => setIsFormOpen(false);
-
-  const handleCreate = (payload) => {
-    setDecisions((current) => [...current, createMockDecision(payload)]);
-    closeForm();
+  // Reads the stored decisions from the backend.
+  const loadDecisions = async () => {
+    try {
+      setDecisions(await listDecisions());
+      setError(null);
+    } catch (e) {
+      setError(e.message);
+    }
   };
+
+  // Runs once, when the page opens.
+  useEffect(() => {
+    loadDecisions();
+  }, []);
+
+  // Asks the backend to read Jira again, then shows the new result.
+  const handleCheck = async () => {
+    setIsChecking(true);
+    try {
+      await checkDecision(decisions[0].id);
+      await loadDecisions();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setIsChecking(false);
+    }
+  };
+
+  // If this fails, the form catches the error and stays open.
+  const handleCreate = async (payload) => {
+    await createDecision(payload);
+    setIsFormOpen(false);
+    await loadDecisions();
+  };
+
+  const errorMessage = error && (
+    <SectionMessage appearance="error" title="Something went wrong">
+      <Text>{error}</Text>
+      <Button onClick={loadDecisions}>Reload decisions</Button>
+    </SectionMessage>
+  );
+
+  if (!decisions) {
+    return errorMessage || <Spinner label="Loading decisions" />;
+  }
+
+  const counts = countByStatus(decisions);
 
   return (
     <Stack space="space.300">
       <Inline spread="space-between" alignBlock="center">
         <Heading size="large">Decision health</Heading>
-        <Button appearance="primary" onClick={() => setIsFormOpen(true)}>
-          Create decision
-        </Button>
+        <ButtonGroup>
+          <LoadingButton
+            onClick={handleCheck}
+            isLoading={isChecking}
+            isDisabled={decisions.length === 0}
+          >
+            Check now
+          </LoadingButton>
+          <Button appearance="primary" onClick={() => setIsFormOpen(true)}>
+            Create decision
+          </Button>
+        </ButtonGroup>
       </Inline>
+
+      {errorMessage}
 
       {/* Summary: one coloured label + count per status */}
       <Inline space="space.300">
@@ -132,18 +168,25 @@ const App = () => {
         ))}
       </Inline>
 
-      <DynamicTable
-        caption="All decisions"
-        head={head}
-        rows={buildRows(decisions)}
-      />
+      {decisions.length === 0 ? (
+        <EmptyState
+          header="No decisions yet"
+          description="Create a decision to start tracking its assumptions."
+        />
+      ) : (
+        <DynamicTable
+          caption="All decisions"
+          head={head}
+          rows={buildRows(decisions)}
+        />
+      )}
 
       <ModalTransition>
         {isFormOpen && (
           <CreateDecisionForm
             decisions={decisions}
             onCreate={handleCreate}
-            onClose={closeForm}
+            onClose={() => setIsFormOpen(false)}
           />
         )}
       </ModalTransition>

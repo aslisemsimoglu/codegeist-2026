@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Button,
   DatePicker,
@@ -16,6 +16,9 @@ import {
   TextArea,
   Textfield,
   useForm,
+  LoadingButton,
+  SectionMessage,
+  Text,
 } from '@forge/react';
 
 // Comparison options. `value` is what the backend expects.
@@ -63,10 +66,18 @@ export const CreateDecisionForm = ({ decisions, onCreate, onClose }) => {
       dependsOn: [],
     },
   });
-  const { errors } = formState;
+    const { errors, isSubmitting } = formState;
+  const [submitError, setSubmitError] = useState(null);
 
   // Runs only when every field is valid.
-  const submit = (values) => onCreate(toPayload(values));
+  const submit = async (values) => {
+    setSubmitError(null);
+    try {
+      await onCreate(toPayload(values));
+    } catch (e) {
+      setSubmitError(e.message);
+    }
+  };
 
   // Existing decisions the new one can depend on.
   const dependencyOptions = decisions.map((d) => ({
@@ -83,6 +94,11 @@ export const CreateDecisionForm = ({ decisions, onCreate, onClose }) => {
 
         <ModalBody>
           <Stack space="space.200">
+                        {submitError && (
+              <SectionMessage appearance="error" title="Decision not created">
+                <Text>{submitError}</Text>
+              </SectionMessage>
+            )}
             <Stack>
               <Label labelFor={getFieldId('title')}>
                 Decision
@@ -179,9 +195,13 @@ export const CreateDecisionForm = ({ decisions, onCreate, onClose }) => {
           <Button appearance="subtle" onClick={onClose}>
             Cancel
           </Button>
-          <Button appearance="primary" type="submit">
+          <LoadingButton
+            appearance="primary"
+            type="submit"
+            isLoading={isSubmitting}
+          >
             Create
-          </Button>
+          </LoadingButton>
         </ModalFooter>
       </Form>
     </Modal>
