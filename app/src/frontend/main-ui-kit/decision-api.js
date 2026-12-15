@@ -13,6 +13,9 @@ const callResolver = async (name, payload) => {
 
 export const listDecisions = () => callResolver('listDecisions');
 
+// One decision, including its assumptions and drift history.
+export const getDecision = (id) => callResolver('getDecision', { id });
+
 export const getDecisionsForIssue = (issueKey) =>
   callResolver('getDecisionsForIssue', { issueKey });
 

@@ -16,7 +16,8 @@ import ForgeReconciler, {
 } from '@forge/react';
 import { CreateDecisionForm } from './create-decision-form';
 import { checkDecision, createDecision, listDecisions } from './decision-api';
-import { STATUSES, STATUS_APPEARANCE } from './decision-status';
+import { DecisionDetails } from './decision-details';
+import { STATUSES, STATUS_APPEARANCE, formatHealth } from './decision-status';
 
 // Counts decisions per status, e.g. { VALID: 1, DRIFTED: 1, AT_RISK: 1, UNKNOWN: 0 }.
 const countByStatus = (decisions) => {
@@ -40,10 +41,6 @@ const titlesFor = (ids, decisions) => {
     .join(', ');
 };
 
-// The score is null when Jira has no due date to compare.
-const formatHealth = (score) =>
-  score === null ? 'Unknown' : `${Math.round(score)} / 100`;
-
 // Table header: one cell per column.
 const head = {
   cells: [
@@ -52,11 +49,12 @@ const head = {
     { key: 'health', content: 'Health' },
     { key: 'assumptions', content: 'Broken assumptions' },
     { key: 'dependsOn', content: 'Depends on' },
+    { key: 'details', content: '' },
   ],
 };
 
 // Table rows: one row per decision, cells in the same order as the header.
-const buildRows = (decisions) =>
+const buildRows = (decisions, onSelect) =>
   decisions.map((decision) => {
     const brokenCount = decision.assumptions.filter(
       (a) => a.status === 'BROKEN'
@@ -80,6 +78,14 @@ const buildRows = (decisions) =>
           content: `${brokenCount} / ${decision.assumptions.length}`,
         },
         { key: 'dependsOn', content: titlesFor(decision.dependsOn, decisions) },
+        {
+          key: 'details',
+          content: (
+            <Button spacing="compact" onClick={() => onSelect(decision.id)}>
+              Details
+            </Button>
+          ),
+        },
       ],
     };
   });
@@ -89,6 +95,7 @@ const App = () => {
   const [error, setError] = useState(null);
   const [isChecking, setIsChecking] = useState(false);
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const [selectedId, setSelectedId] = useState(null); // decision shown in details
 
   // Reads the stored decisions from the backend.
   const loadDecisions = async () => {
@@ -177,7 +184,7 @@ const App = () => {
         <DynamicTable
           caption="All decisions"
           head={head}
-          rows={buildRows(decisions)}
+          rows={buildRows(decisions, setSelectedId)}
         />
       )}
 
@@ -187,6 +194,16 @@ const App = () => {
             decisions={decisions}
             onCreate={handleCreate}
             onClose={() => setIsFormOpen(false)}
+          />
+        )}
+      </ModalTransition>
+
+      <ModalTransition>
+        {selectedId && (
+          <DecisionDetails
+            decisionId={selectedId}
+            decisions={decisions}
+            onClose={() => setSelectedId(null)}
           />
         )}
       </ModalTransition>
