@@ -1,7 +1,7 @@
-# Decision Drift – Shared Data Contract (DRAFT)
+# Decision Drift – Shared Data Contract
 
-Status: proposal for review. Both work streams (core services / UI) build against this contract.
-Nothing here is implemented yet.
+Status: describes the code on `main` as of 2026-12-15. If the code and this file disagree, fix one of them in the same PR.
+Resolver usage examples: [handoff/API_CONTRACT.md](handoff/API_CONTRACT.md).
 
 ## 1. Core idea
 
@@ -14,79 +14,120 @@ and every decision that depends on it becomes **at risk**.
 
 ### Decision
 
-| Field            | Type                                   | Notes                                              |
-|------------------|----------------------------------------|----------------------------------------------------|
-| id               | string (UUID)                          |                                                    |
-| title            | string                                 | required                                           |
-| description      | string                                 | optional                                           |
-| ownerAccountId   | string                                 | Atlassian account ID of the creator                |
-| status           | `VALID` \| `DRIFTED` \| `AT_RISK`      | computed by the drift engine, never set by the UI  |
-| dependsOn        | string[]                               | IDs of upstream decisions                          |
-| reviewIssueKey   | string \| null                         | Jira review task created on drift (prevents duplicates) |
-| createdAt        | ISO 8601 string                        |                                                    |
-| updatedAt        | ISO 8601 string                        |                                                    |
+| Field            | Type                                              | Notes                                                        |
+|------------------|---------------------------------------------------|--------------------------------------------------------------|
+| id               | string (UUID)                                     | set by the server                                            |
+| title            | string                                            | required, max 200 characters                                 |
+| description      | string                                            | optional, max 2000 characters                                |
+| ownerAccountId   | string                                            | set by the server from the signed-in user                    |
+| status           | `VALID` \| `DRIFTED` \| `AT_RISK` \| `UNKNOWN`    | computed by the drift engine, never set by the UI            |
+| healthScore      | number (0–100) \| null                            | own assumptions only; null when a value is unknown           |
+| dependsOn        | string[]                                          | IDs of upstream decisions                                    |
+| riskSources      | string[]                                          | IDs of the drifted decisions that put this one at risk       |
+| reviewIssueKey   | string \| null                                    | Jira review task; currently only for the demo decision       |
+| confluencePageId | string \| null                                    | reserved, always null for now                                |
+| contextSnapshot  | object \| null                                    | reserved, always null for now                                |
+| assumptions      | Assumption[]                                      | 1 to 10 per decision                                         |
+| createdAt        | ISO 8601 string                                   |                                                              |
+| updatedAt        | ISO 8601 string                                   | time of the last evaluation                                  |
 
 ### Assumption
 
-| Field             | Type                                  | Notes                                     |
-|-------------------|---------------------------------------|-------------------------------------------|
-| id                | string (UUID)                         |                                           |
-| decisionId        | string                                | parent decision                           |
-| description       | string                                | e.g. "Backend milestone is done by Jan 5" |
-| source.product    | `jira`                                | Confluence later, if time allows          |
-| source.issueKey   | string                                | e.g. `KAN-1`                              |
-| source.field      | `duedate`                             | first version supports due date only      |
-| operator          | `<=` \| `>=` \| `==` \| `!=`          | for dates `<=` means "on or before"       |
-| expectedValue     | string                                | e.g. `2027-01-05`                         |
-| lastObservedValue | string \| null                        | last value read from Jira                 |
-| lastCheckedAt     | ISO 8601 string \| null               |                                           |
-| status            | `HOLDING` \| `BROKEN`                 |                                           |
+| Field             | Type                                  | Notes                                                |
+|-------------------|---------------------------------------|------------------------------------------------------|
+| id                | string (UUID)                         | set by the server                                    |
+| decisionId        | string                                | parent decision                                      |
+| description       | string                                | max 500 characters                                   |
+| source.product    | `jira`                                |                                                      |
+| source.field      | `duedate`                             | only due dates are supported for now                 |
+| source.issueKey   | string                                | e.g. `KAN-1`                                         |
+| source.issueId    | string                                | stable Jira ID, set by the server                    |
+| operator          | `<=` \| `>=` \| `==` \| `!=`          | for dates `<=` means "on or before"                  |
+| expectedValue     | string (`YYYY-MM-DD`)                 |                                                      |
+| toleranceDays     | number                                | days until the drift score reaches 1; default 14     |
+| weight            | number                                | importance in the health score; default 1            |
+| baselineValue     | string \| null                        | Jira value when the decision was created             |
+| baselineAt        | ISO 8601 string                       |                                                      |
+| lastObservedValue | string \| null                        | last value read from Jira                            |
+| lastCheckedAt     | ISO 8601 string \| null               |                                                      |
+| status            | `HOLDING` \| `BROKEN` \| `UNKNOWN`    | `UNKNOWN` when the issue has no due date             |
+| driftScore        | number (0–1) \| null                  | null when the status is `UNKNOWN`                    |
 
 ### DriftEvent (history)
 
-| Field         | Type                                              | Notes                          |
-|---------------|---------------------------------------------------|--------------------------------|
-| id            | string (UUID)                                     |                                |
-| decisionId    | string                                            |                                |
-| assumptionId  | string \| null                                    | null for propagated risk       |
-| type          | `DRIFT` \| `RISK_PROPAGATED` \| `RECOVERED`       |                                |
-| expectedValue | string \| null                                    |                                |
-| observedValue | string \| null                                    |                                |
-| driftScore    | number (0–1)                                      | operator-aware, formula TBD    |
-| trigger       | `JIRA_UPDATE` \| `SCHEDULED_SCAN` \| `MANUAL`     |                                |
-| detectedAt    | ISO 8601 string                                   |                                |
+| Field                    | Type                                        | Notes                                    |
+|--------------------------|---------------------------------------------|------------------------------------------|
+| id                       | string (UUID)                               |                                          |
+| decisionId               | string                                      |                                          |
+| assumptionId             | string \| null                              | null for propagated events               |
+| type                     | `DRIFT` \| `RISK_PROPAGATED` \| `RECOVERED` |                                          |
+| expectedValue            | string \| null                              | null for propagated events               |
+| observedValue            | string \| null                              | null for propagated events               |
+| driftScore               | number (0–1) \| null                        | null for propagated events               |
+| propagatedFromDecisionId | string \| null                              | the drifted decision that caused it      |
+| trigger                  | `MANUAL` \| `JIRA_UPDATE`                   | `SCHEDULED_SCAN` is planned              |
+| detectedAt               | ISO 8601 string                             |                                          |
 
 ## 3. Status rules
 
-1. An assumption is `BROKEN` when `observedValue <operator> expectedValue` is false.
-2. A decision with at least one broken assumption is `DRIFTED`.
-3. Every decision reachable from a drifted decision through `dependsOn` (BFS) becomes `AT_RISK`.
-4. Otherwise the decision is `VALID`.
+Assumptions:
 
-## 4. Resolver contract (frontend → backend)
+1. No due date in Jira: `UNKNOWN`.
+2. `observedValue <operator> expectedValue` is false: `BROKEN`. Otherwise: `HOLDING`.
+
+Decisions, first match wins:
+
+1. At least one assumption is `BROKEN`: `DRIFTED`. It stays `DRIFTED` even when an upstream decision also drifts.
+2. A decision it depends on, directly or through a chain, is `DRIFTED`: `AT_RISK` (BFS over `dependsOn`).
+3. At least one assumption is `UNKNOWN`: `UNKNOWN`.
+4. Otherwise: `VALID`.
+
+## 4. Scoring
+
+- `driftScore = min(1, violationDays / toleranceDays)`. For `!=` it is 1 when broken and 0 when holding.
+- `healthScore = 100 * (1 - weighted average of the assumption drift scores)`.
+- `healthScore` ignores upstream risk, so a decision can be `AT_RISK` with a health score of 100.
+
+Example: expected `<= 2027-01-05`, observed `2027-01-12`, tolerance 14 days.
+The violation is 7 days, so the drift score is 0.5 and the health score is 50.
+
+## 5. Resolver contract (frontend → backend)
 
 Every resolver returns `{ ok: true, data }` or `{ ok: false, error: { code, message } }`.
 
-| Resolver              | Payload                                         | Returns                                  |
-|-----------------------|-------------------------------------------------|------------------------------------------|
-| `listDecisions`       | –                                               | Decision[]                               |
-| `getDecision`         | `{ id }`                                        | Decision + assumptions + DriftEvent[]    |
-| `createDecision`      | `{ title, description, dependsOn, assumptions }`| Decision                                 |
-| `getDecisionsForIssue`| `{ issueKey }`                                  | Decision[] whose assumptions use this issue |
-| `checkDecision`       | `{ id }`                                        | DriftEvent[] created by a manual check   |
+| Resolver               | Payload                                          | Returns                                                   |
+|------------------------|--------------------------------------------------|-----------------------------------------------------------|
+| `listDecisions`        | –                                                | Decision[]                                                |
+| `getDecision`          | `{ id }`                                         | Decision + `driftEvents` (oldest first)                   |
+| `createDecision`       | `{ title, description, dependsOn, assumptions }` | Decision                                                  |
+| `getDecisionsForIssue` | `{ issueKey }`                                   | Decision[] whose assumptions use this issue               |
+| `checkDecision`        | `{ id }`                                         | new DriftEvent[]; re-evaluates all of the user's decisions |
 
-The UI stream can start with mock data that follows these shapes.
+Read resolvers return the last stored evaluation. Only `createDecision`, `checkDecision` and the Jira monitor evaluate.
 
-## 5. Minimum demo flow
+`createDecision` assumptions contain only `description`, `source` (`product`, `issueKey`, `field`), `operator`,
+`expectedValue` and, optionally, `toleranceDays` and `weight`. The server sets every other field.
+
+Error codes: `INVALID_INPUT`, `NOT_FOUND`, `UNAUTHORIZED`, `SOURCE_INACCESSIBLE`, `SOURCE_UNAVAILABLE`, `LIMIT`,
+`CONFLICT`, `WRITE_UNCERTAIN`, `INTERNAL_ERROR`. After `CONFLICT` or `WRITE_UNCERTAIN`, reload before trying again.
+
+## 6. Minimum demo flow
 
 1. Create decision "Launch beta on Jan 10" with assumption `KAN-1 duedate <= 2027-01-05`.
-2. Create decision "Start marketing campaign" with `dependsOn` = the first decision.
-3. Change KAN-1 due date to 2027-01-12.
-4. First decision becomes `DRIFTED`, second becomes `AT_RISK`, a Jira review task is created once.
+2. Create decision "Start marketing campaign" with assumption `KAN-1 duedate <= 2027-01-20` and `dependsOn` = the first decision.
+3. Change the KAN-1 due date to 2027-01-12 and evaluate.
+4. The first decision becomes `DRIFTED` (health 50), the second `AT_RISK` (health 100), and one Jira review task is created by the monitor.
+5. Change the date back to 2027-01-05 and evaluate. Both decisions become `VALID` again.
 
-## 6. Open questions
+## 7. Decisions made
 
-- TypeScript (team plan) vs. plain JavaScript (current bootstrap code)?
-- Storage: Forge SQL (plan) – confirm availability on our site.
-- Drift score formula (e.g. days of delay normalised to 0–1).
-- Which other Jira fields do we support after `duedate`?
+- Language: the core engine is TypeScript; the UI and backend services are JavaScript for now.
+- Storage: Forge SQL. The current version stores each user's workspace in one provisional table.
+- First Jira source: `duedate`. JQL counts, numeric fields and manual measurements may follow.
+
+## 8. Open points before submission
+
+- Decisions are visible only to their owner. Team-wide access is not implemented.
+- The Jira monitor works only for one configured user, KAN-1 and the two demo decisions.
+- There is no scheduled scan.
+- The planned six-table schema is not in use. Keep the provisional table or migrate?
