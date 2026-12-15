@@ -1,3 +1,5 @@
+> Historical development baseline: superseded for the project-shared candidate by [RELEASE_FINALIZATION.md](RELEASE_FINALIZATION.md). Do not use the old demo instructions or validation claims as evidence of the new runtime.
+
 # Validation evidence
 
 Prior live evidence supplied by the developer on 14 December 2026: 43 core + 8 persistence + 13 services + 12 monitor/auditor tests passed (76). Jira and SQL connection, persisted seed, transition history, unchanged refresh with zero new events, recovery, automatic Jira event monitoring, and KAN-2 creation were observed. Rovo demo site returned stored Launch drift (50 health, 0.5 drift, Jan 12 vs Jan 5) and downstream Marketing AT_RISK (100 direct health) for both read actions. Graph Query Builder returned KAN-1, but app Graph calls continued to fail (QUERY_ERROR). The final app integration candidate disables Graph calls.

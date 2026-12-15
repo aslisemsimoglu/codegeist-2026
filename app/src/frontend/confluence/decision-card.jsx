@@ -8,7 +8,7 @@ function App(){
  useEffect(()=>{refresh();},[]);
  return <Stack space="space.200">
   <Heading size="medium">Decision Drift — Decision Health</Heading>
-  <Text>Stored evaluations for your own authorized decisions. Refresh reads stored data; it does not run an evaluation.</Text>
+  <Text>Stored evaluations for authorized project decisions. Refresh reads stored data; it does not run an evaluation.</Text>
   <Button onClick={refresh} isDisabled={loading}>Refresh</Button>
   {loading?<Spinner/>:!result?.ok?<SectionMessage appearance="warning" title="Records unavailable"><Text>{result?.error?.message??'Unable to read decision records.'}</Text></SectionMessage>:result.data.length===0?<Text>No decisions in your workspace. Create decisions in Jira first.</Text>:result.data.map(d=><Stack key={d.id} space="space.100">
    <Heading size="small">{d.title}</Heading><Lozenge appearance={appearance[d.status]??'default'}>{d.status}</Lozenge>

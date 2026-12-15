@@ -1,3 +1,5 @@
+> Historical development baseline: superseded for the project-shared candidate by [RELEASE_FINALIZATION.md](RELEASE_FINALIZATION.md). Do not use the old demo instructions or validation claims as evidence of the new runtime.
+
 # Known limitations and release gates
 
 - Owner-isolated provisional SQL aggregate (30 decisions, 50 assumptions, 25 issue references, 500 history events, 300 KB). No shared workspace ACL or approved six-table migration yet. No migration of existing records required for this development candidate. Collaboration semantics must be agreed before claiming team sharing; do not weaken authorization to make a demo work.
