@@ -20,5 +20,8 @@
     "test:monitor": "node --test tests/backend/monitor-auditor.test.mjs",
     "test:surfaces": "node --test tests/backend/surface-contract.test.mjs",
     "test:all": "node --test tests/core/*.mjs tests/backend/*.mjs"
+  },
+  "overrides": {
+    "prosemirror-view": "1.42.3"
   }
 }
