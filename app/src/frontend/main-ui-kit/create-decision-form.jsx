@@ -1,24 +1,25 @@
 import React, { useState } from 'react';
 import {
   Button,
+  Checkbox,
   DatePicker,
   ErrorMessage,
   Form,
   Label,
+  LoadingButton,
   Modal,
   ModalBody,
   ModalFooter,
   ModalHeader,
   ModalTitle,
   RequiredAsterisk,
+  SectionMessage,
   Select,
   Stack,
+  Text,
   TextArea,
   Textfield,
   useForm,
-  LoadingButton,
-  SectionMessage,
-  Text,
 } from '@forge/react';
 
 // Comparison options. `value` is what the backend expects.
@@ -35,11 +36,16 @@ const ISSUE_KEY_PATTERN = /^\s*[A-Za-z][A-Za-z0-9_]*-[0-9]+\s*$/;
 // Rejects empty text and text made only of spaces.
 const isFilled = (value) => Boolean(value && value.trim());
 
+// "KAN-1" -> "KAN"
+const projectKeyOf = (issueKey) =>
+  issueKey.trim().toUpperCase().split('-')[0];
+
 // Turns the form values into the payload of the `createDecision` resolver.
 const toPayload = (values) => ({
   title: values.title.trim(),
   description: (values.description || '').trim(),
   dependsOn: (values.dependsOn || []).map((option) => option.value),
+  shareWithProject: values.shareWithProject === true,
   assumptions: [
     {
       description: values.assumption.trim(),
@@ -55,7 +61,7 @@ const toPayload = (values) => ({
 });
 
 export const CreateDecisionForm = ({ decisions, onCreate, onClose }) => {
-  const { handleSubmit, register, getFieldId, formState } = useForm({
+  const { handleSubmit, register, getFieldId, getValues, formState } = useForm({
     defaultValues: {
       title: '',
       description: '',
@@ -64,9 +70,10 @@ export const CreateDecisionForm = ({ decisions, onCreate, onClose }) => {
       operator: OPERATOR_OPTIONS[0],
       expectedDate: '',
       dependsOn: [],
+      shareWithProject: false,
     },
   });
-    const { errors, isSubmitting } = formState;
+  const { errors, isSubmitting } = formState;
   const [submitError, setSubmitError] = useState(null);
 
   // Runs only when every field is valid.
@@ -83,7 +90,14 @@ export const CreateDecisionForm = ({ decisions, onCreate, onClose }) => {
   const dependencyOptions = decisions.map((d) => ({
     label: d.title,
     value: d.id,
+    projectKey: projectKeyOf(d.assumptions[0].source.issueKey),
   }));
+
+  // The backend only links decisions of the same Jira project.
+  const isSameProject = (options) =>
+    (options || []).every(
+      (option) => option.projectKey === projectKeyOf(getValues('issueKey'))
+    );
 
   return (
     <Modal onClose={onClose}>
@@ -94,11 +108,12 @@ export const CreateDecisionForm = ({ decisions, onCreate, onClose }) => {
 
         <ModalBody>
           <Stack space="space.200">
-                        {submitError && (
+            {submitError && (
               <SectionMessage appearance="error" title="Decision not created">
                 <Text>{submitError}</Text>
               </SectionMessage>
             )}
+
             <Stack>
               <Label labelFor={getFieldId('title')}>
                 Decision
@@ -182,11 +197,29 @@ export const CreateDecisionForm = ({ decisions, onCreate, onClose }) => {
             <Stack>
               <Label labelFor={getFieldId('dependsOn')}>Depends on</Label>
               <Select
-                {...register('dependsOn')}
+                {...register('dependsOn', { validate: isSameProject })}
                 options={dependencyOptions}
                 isMulti
                 placeholder="Select decisions"
               />
+              {errors.dependsOn && (
+                <ErrorMessage>
+                  Select decisions from the same Jira project as the issue.
+                </ErrorMessage>
+              )}
+            </Stack>
+
+            {/* Sharing needs the user's explicit consent, so it starts unchecked. */}
+            <Stack>
+              <Checkbox
+                {...register('shareWithProject', {
+                  validate: (value) => value === true,
+                })}
+                label="Share this decision with users who can access all monitored Jira issues in this project, and allow Decision Drift to create review tasks using my Jira permissions."
+              />
+              {errors.shareWithProject && (
+                <ErrorMessage>Confirm sharing to create the decision.</ErrorMessage>
+              )}
             </Stack>
           </Stack>
         </ModalBody>

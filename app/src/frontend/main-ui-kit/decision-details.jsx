@@ -36,6 +36,7 @@ const EVENT_LABEL = {
 const TRIGGER_LABEL = {
   MANUAL: 'Manual check',
   JIRA_UPDATE: 'Jira update',
+  SCHEDULED_SCAN: 'Scheduled scan',
 };
 
 // "2026-12-15T15:30:00.000Z" -> "2026-12-15 15:30 UTC"
