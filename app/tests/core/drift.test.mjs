@@ -1,0 +1,17 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { evaluateDueDate, decisionHealth } from '../../src/core/drift.ts';
+const rule = { expectedValue: '2027-01-05', operator: '<=', toleranceDays: 14 };
+test('early date is healthy', () => assert.deepEqual(evaluateDueDate(rule, '2027-01-03'), {status:'HOLDING', violationDays:0, driftScore:0}));
+test('boundary is healthy', () => assert.equal(evaluateDueDate(rule, '2027-01-05').status, 'HOLDING'));
+test('seven-day delay has 0.5 drift score', () => assert.deepEqual(evaluateDueDate(rule, '2027-01-12'), {status:'BROKEN', violationDays:7, driftScore:0.5}));
+test('score saturates at 1', () => assert.equal(evaluateDueDate(rule, '2027-02-01').driftScore, 1));
+test('greater-than-or-equal is directional', () => { assert.equal(evaluateDueDate({...rule,operator:'>='},'2027-01-03').violationDays,2); assert.equal(evaluateDueDate({...rule,operator:'>='},'2027-01-12').status,'HOLDING'); });
+test('equality uses absolute distance', () => assert.equal(evaluateDueDate({...rule,operator:'=='},'2027-01-03').violationDays,2));
+test('inequality uses binary score', () => { assert.equal(evaluateDueDate({...rule,operator:'!='},'2027-01-05').driftScore,1); assert.equal(evaluateDueDate({...rule,operator:'!='},'2027-01-06').driftScore,0); });
+test('missing and invalid observations remain unknown', () => { for (const value of [null,'2027-02-30','2027-1-05','2027-01-05T00:00:00Z']) assert.deepEqual(evaluateDueDate(rule,value), {status:'UNKNOWN',violationDays:null,driftScore:null}); });
+test('calendar date validation includes leap days', () => assert.equal(evaluateDueDate({...rule,expectedValue:'2028-02-29'},'2028-03-01').violationDays,1));
+test('invalid rule is rejected', () => { assert.throws(()=>evaluateDueDate({...rule,expectedValue:'2027-02-30'},null)); assert.throws(()=>evaluateDueDate({...rule,toleranceDays:0},null)); assert.throws(()=>evaluateDueDate({...rule,operator:'<'},null)); });
+test('weighted decision health', () => assert.equal(decisionHealth([{weight:3,driftScore:0.5},{weight:1,driftScore:0}]),62.5));
+test('unknown and empty health are not falsely healthy', () => { assert.equal(decisionHealth([]),null); assert.equal(decisionHealth([{weight:1,driftScore:null},{weight:1,driftScore:0}]),null); });
+test('invalid scores and weights are rejected', () => { assert.throws(()=>decisionHealth([{weight:0,driftScore:0}])); assert.throws(()=>decisionHealth([{weight:1,driftScore:1.01}])); });

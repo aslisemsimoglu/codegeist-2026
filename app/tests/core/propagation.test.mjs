@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { assessDecisions } from '../../src/core/propagation.ts';
+import { evaluateDueDate, decisionHealth } from '../../src/core/drift.ts';
+const n = (id, dependsOn = [], assumptionStates = ['HOLDING']) => ({id, dependsOn, assumptionStates});
+const indexed = nodes => Object.fromEntries(assessDecisions(nodes).map(x => [x.id,x]));
+test('risk propagates downstream through a chain, not upstream', () => { const r=indexed([n('A'),n('B',['A'],['BROKEN']),n('C',['B']),n('D',['C'])]); assert.equal(r.A.status,'VALID'); assert.equal(r.B.status,'DRIFTED'); assert.equal(r.C.status,'AT_RISK'); assert.deepEqual(r.D.riskSources,['B']); });
+test('direct drift takes precedence over propagated risk', () => { const r=indexed([n('A',[],['BROKEN']),n('B',['A'],['BROKEN'])]); assert.equal(r.B.status,'DRIFTED'); assert.deepEqual(r.B.riskSources,['A']); });
+test('cycles terminate and do not mark a root as its own cause', () => { const r=indexed([n('A',['C'],['BROKEN']),n('B',['A']),n('C',['B'])]); assert.deepEqual(r.A.riskSources,[]); assert.equal(r.C.status,'AT_RISK'); });
+test('multiple root causes are retained without duplicates', () => { const r=indexed([n('A',[],['BROKEN']),n('B',[],['BROKEN']),n('C',['A','B','A']),n('D',['C','A'])]); assert.deepEqual(r.D.riskSources,['A','B']); });
+test('recovery recomputes risk', () => { const before=indexed([n('A',[],['BROKEN']),n('B',['A'])]); const after=indexed([n('A'),n('B',['A'])]); assert.equal(before.B.status,'AT_RISK'); assert.equal(after.B.status,'VALID'); });
+test('unknown is distinct from valid and yields to known risk', () => { const r=indexed([n('A',[],['UNKNOWN']),n('B',[],[]),n('C',[],['BROKEN']),n('D',['C'],['UNKNOWN'])]); assert.equal(r.A.status,'UNKNOWN'); assert.equal(r.B.status,'UNKNOWN'); assert.equal(r.D.status,'AT_RISK'); });
+test('invalid references and duplicate IDs are rejected', () => { assert.throws(()=>assessDecisions([n('A',['missing'])])); assert.throws(()=>assessDecisions([n('A'),n('A')])); });
+test('KAN-1 demo calculation and recovery', () => { const rule={expectedValue:'2027-01-05',operator:'<=',toleranceDays:14}; const evaluate=value=>{const a=evaluateDueDate(rule,value); return {health:decisionHealth([{weight:1,driftScore:a.driftScore}]), decisions:indexed([n('launch',[],[a.status]),n('marketing',['launch'])])};}; const before=evaluate('2027-01-05'), after=evaluate('2027-01-12'), recovered=evaluate('2027-01-04'); assert.equal(before.health,100); assert.equal(after.health,50); assert.equal(after.decisions.launch.status,'DRIFTED'); assert.equal(after.decisions.marketing.status,'AT_RISK'); assert.equal(recovered.decisions.marketing.status,'VALID'); });
