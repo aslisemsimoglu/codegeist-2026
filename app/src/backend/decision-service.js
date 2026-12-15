@@ -16,8 +16,8 @@ function ref(x) {
 }
 const readable = m => m && ['OBSERVED','MISSING_DUE_DATE'].includes(m.reason) && m.issueId && m.issueKey;
 const measurementFailure = m => fail(m?.reason === 'RATE_LIMITED' || m?.reason === 'UPSTREAM_ERROR' || m?.reason === 'INVALID_RESPONSE' ? 'SOURCE_UNAVAILABLE' : 'SOURCE_INACCESSIBLE', 'Jira source is unavailable or access is denied.');
-export function createDecisionService({store, read, now=()=>new Date().toISOString(), uuid=randomUUID}) {
-  // One owner's provisional workspace. Never reveal another owner's data or a source after permission loss.
+export function createDecisionService({store, read, now=()=>new Date().toISOString(), uuid=randomUUID, shared=false, projectId=null}) {
+  // Legacy owner store or explicitly shared project store; authorize every source before exposing or updating the graph.
   function cachedReader() {
     const cache = new Map();
     return async issue => {
@@ -30,9 +30,11 @@ export function createDecisionService({store, read, now=()=>new Date().toISOStri
     };
   }
   async function load(actor, reader) {
+    if(typeof actor!=='string'||!actor||actor.length>256)fail('UNAUTHORIZED','Sign in required.');
     const state = await store.load(actor);
     for (const d of state.decisions) {
-      if (d.ownerAccountId !== actor) fail('UNAUTHORIZED','Workspace owner mismatch.');
+      if (!shared && d.ownerAccountId !== actor) fail('UNAUTHORIZED','Workspace owner mismatch.');
+      if(shared && (d.projectId!==projectId||d.visibility!=='PROJECT'))fail('UNAUTHORIZED','Project workspace identity mismatch.');
       for (const a of d.assumptions) {
         const m = await reader(a.source.issueId);
         if (m.issueId !== a.source.issueId) fail('SOURCE_INACCESSIBLE','Jira source identity changed.');
@@ -64,7 +66,7 @@ export function createDecisionService({store, read, now=()=>new Date().toISOStri
     }
     const refs=new Set([...state.decisions.flatMap(d=>d.assumptions.map(a=>a.source.issueId)),...assumptions.map(a=>a.source.issueId)]);
     if(refs.size>25) fail('LIMIT','Jira source limit reached.');
-    return {id,title,description,ownerAccountId:actor,status:'UNKNOWN',healthScore:null,dependsOn:[...dependsOn],reviewIssueKey:null,confluencePageId:null,contextSnapshot:null,riskSources:[],createdAt:at,updatedAt:at,assumptions};
+    return {id,title,description,ownerAccountId:actor,...(shared?{projectId,visibility:'PROJECT'}:{}),status:'UNKNOWN',healthScore:null,dependsOn:[...dependsOn],reviewIssueKey:null,confluencePageId:null,contextSnapshot:null,riskSources:[],createdAt:at,updatedAt:at,assumptions};
   }
   async function evaluate(state,reader,trigger='MANUAL') {
     const byId=await evaluateBatch(state.decisions.map(d=>({id:d.id,dependsOn:d.dependsOn,assumptions:d.assumptions.map(a=>({id:a.id,issueRef:a.source.issueId,operator:a.operator,expectedValue:a.expectedValue,toleranceDays:a.toleranceDays,weight:a.weight}))})),reader);
@@ -75,13 +77,20 @@ export function createDecisionService({store, read, now=()=>new Date().toISOStri
       const assumptions=d.assumptions.map((a,j)=>{
         const m=r.assumptions[j];
         const updated={...a,source:{...a.source,issueKey:m.measurement.issueKey??a.source.issueKey},lastObservedValue:m.measurement.observedValue,status:m.status,driftScore:m.driftScore,lastCheckedAt:at};
-        if (m.status==='BROKEN' && a.status!=='BROKEN') push('DRIFT',updated);
-        if (m.status==='HOLDING' && a.status==='BROKEN') push('RECOVERED',updated);
+        const last=state.events.findLast(e=>e.decisionId===d.id&&e.assumptionId===a.id&&['DRIFT','RECOVERED'].includes(e.type));
+        const open=last?.type==='DRIFT'||(!last&&a.status==='BROKEN');
+        if (m.status==='BROKEN' && !open) push('DRIFT',updated);
+        if (m.status==='HOLDING' && open) push('RECOVERED',updated);
         return updated;
       });
       for(const root of r.riskSources) if(!d.riskSources.includes(root)) push('RISK_PROPAGATED',null,root);
       for(const root of d.riskSources) if(!r.riskSources.includes(root) && r.status==='VALID') push('RECOVERED',null,root);
-      return {...d,status:r.status,healthScore:r.healthScore,riskSources:r.riskSources,assumptions,updatedAt:at};
+      const next={...d,status:r.status,healthScore:r.healthScore,riskSources:r.riskSources,assumptions,updatedAt:at};
+      if(shared){
+        const newDrift=events.find(e=>e.decisionId===d.id&&e.type==='DRIFT');
+        next.reviewEpisodeId=assumptions.every(a=>a.status==='HOLDING')?null:(d.reviewEpisodeId??newDrift?.id??null);
+      }
+      return next;
     });
     if(state.events.length+events.length>500) fail('LIMIT','Development event history limit reached.');
     return {decisions,events:[...state.events,...events],newEvents:events};
@@ -95,7 +104,7 @@ export function createDecisionService({store, read, now=()=>new Date().toISOStri
   }
   async function check(actor,id,trigger='MANUAL') {
     const reader=cachedReader(), before=await load(actor,reader); locate(before,id);
-    if(!['MANUAL','JIRA_UPDATE'].includes(trigger)) fail('INVALID_INPUT','Invalid trigger.');
+    if(!['MANUAL','JIRA_UPDATE','SCHEDULED_SCAN'].includes(trigger)) fail('INVALID_INPUT','Invalid trigger.');
     const next=await evaluate(before,reader,trigger); await store.save(actor,before,next);
     return next.newEvents; // full graph transitions, including downstream decisions
   }

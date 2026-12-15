@@ -1,3 +1,5 @@
+> Historical development baseline: superseded for the project-shared candidate by [RELEASE_FINALIZATION.md](RELEASE_FINALIZATION.md). Do not use the old demo instructions or validation claims as evidence of the new runtime.
+
 # Validation guide
 
 1. Local: clean install, typecheck, build, all 82 automated tests, Forge lint (inspect warnings), git diff check. The 76 prior tests cover engines, storage, service and monitor/auditor; six new tests cover resolver surfaces and identity handling. These are not proof of every Forge SDK path.

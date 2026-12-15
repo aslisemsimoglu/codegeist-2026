@@ -9,13 +9,13 @@ export const GRAPH_QUERY = `query DecisionDrift_GetMilestoneContext($id: ID!) {
 }`;
 const validKey = x => typeof x === 'string' && /^[A-Z][A-Z0-9_]*-\d+$/.test(x);
 const unavailable = (reason) => ({status:'UNAVAILABLE',reason});
-export function createDecisionGraphContext({service,readIssue,queryGraph}) {
+export function createDecisionGraphContext({service,readIssue,queryGraph,sharedAccess=false}) {
   return async function getDecisionContext(actor, payload, context) {
     // Never accept a cloudId, actor, arbitrary ARI or Graph query from payload.
     if (typeof payload?.id !== 'string' || !payload.id || payload.id.length > 128)
       return unavailable('INVALID_DECISION_ID');
     const decision = await service.getDecision(actor,payload.id);
-    if (decision.ownerAccountId !== actor) return unavailable('OWNER_MISMATCH');
+    if (!sharedAccess && decision.ownerAccountId !== actor) return unavailable('OWNER_MISMATCH');
     const sources = decision.assumptions?.map(a=>a.source).filter(s=>s?.product==='jira') ?? [];
     const source = payload.issueKey == null ? sources[0] : sources.find(s=>s.issueKey===payload.issueKey);
     if (!source || !/^\d+$/.test(String(source.issueId))) return unavailable('SOURCE_NOT_FOUND');

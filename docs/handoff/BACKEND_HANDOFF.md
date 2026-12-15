@@ -1,3 +1,5 @@
+> Historical development baseline: superseded for the project-shared candidate by [RELEASE_FINALIZATION.md](RELEASE_FINALIZATION.md). Do not use the old demo instructions or validation claims as evidence of the new runtime.
+
 # Decision Drift — backend integration handoff
 
 Status: development integration candidate, not production approval. This branch follows the core foundation PR (#4), then the live Jira/SQL checkpoint a3702ce. Merge the dependency PR first. Review the diff against main after that merge; do not merge this branch as a finished release without the gates below.

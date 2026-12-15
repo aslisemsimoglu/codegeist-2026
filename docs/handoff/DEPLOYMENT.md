@@ -1,3 +1,5 @@
+> Historical development baseline: superseded for the project-shared candidate by [RELEASE_FINALIZATION.md](RELEASE_FINALIZATION.md). Do not use the old demo instructions or validation claims as evidence of the new runtime.
+
 # Development deployment
 
 Use the repository's isolated PowerShell runtime. From the root run `. .\scripts\activate-runtime.ps1`, then `Set-Location app`. Run `npm.cmd ci`, `npm.cmd run typecheck:core`, `npm.cmd run build:core`, `npm.cmd run test:all`. Generated JS is intentionally ignored; rebuilding before every deploy is required. Never add credentials or environment variable values to git. Do not run `npm audit fix --force`.

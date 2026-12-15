@@ -7,7 +7,7 @@ export function trustedActor(context) {
   if(typeof actor!=='string'||!actor||actor.length>256) throw new ServiceError('UNAUTHORIZED','Sign in required.');
   return actor;
 }
-// Scope the macro to the invoking owner's records; never trust a user ID in payload.
+// Use the invoking user's authorized project records; never trust a user ID in payload.
 export function createSurfaceHandlers(service, {reviewFor=async()=>null, graphFor=async()=>null, graphContext, report=()=>{}}={}) {
   async function enrich(actor,d) {
     const key=await reviewFor(actor,d);
