@@ -18,6 +18,7 @@ import {
 } from '@forge/react';
 import { getDecision } from './decision-api';
 import { STATUS_APPEARANCE, formatHealth } from './decision-status';
+import { GraphContext } from './graph-context';
 
 // Assumption states use the same colours as decision states.
 const ASSUMPTION_APPEARANCE = {
@@ -175,6 +176,8 @@ export const DecisionDetails = ({ decisionId, decisions, onClose }) => {
                 rows={buildAssumptionRows(decision.assumptions)}
               />
             </Stack>
+            
+            <GraphContext decisionId={decisionId} />
 
             <Stack space="space.100">
               <Heading size="small">History</Heading>
