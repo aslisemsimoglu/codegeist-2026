@@ -75,7 +75,9 @@ export const CreateDecisionForm = ({ decisions, onCreate, onClose }) => {
   });
   const { errors, isSubmitting } = formState;
   const [submitError, setSubmitError] = useState(null);
-
+  
+  // Field messages can be scrolled out of view, so the footer repeats a short hint.
+  const hasErrors = formState.isSubmitted && Object.keys(errors).length > 0;
   // Runs only when every field is valid.
   const submit = async (values) => {
     setSubmitError(null);
@@ -225,6 +227,9 @@ export const CreateDecisionForm = ({ decisions, onCreate, onClose }) => {
         </ModalBody>
 
         <ModalFooter>
+                    {hasErrors && (
+            <ErrorMessage>Check the highlighted fields above.</ErrorMessage>
+          )}
           <Button appearance="subtle" onClick={onClose}>
             Cancel
           </Button>

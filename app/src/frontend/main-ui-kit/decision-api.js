@@ -16,6 +16,10 @@ export const listDecisions = () => callResolver('listDecisions');
 // One decision, including its assumptions and drift history.
 export const getDecision = (id) => callResolver('getDecision', { id });
 
+// Related Jira issues from Teamwork Graph. Data status: AVAILABLE or UNAVAILABLE.
+export const getDecisionContext = (id) =>
+  callResolver('getDecisionContext', { id });
+
 export const getDecisionsForIssue = (issueKey) =>
   callResolver('getDecisionsForIssue', { issueKey });
 
