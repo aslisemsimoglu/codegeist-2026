@@ -8,3 +8,8 @@ export const STATUS_APPEARANCE = {
   AT_RISK: 'moved', // yellow
   UNKNOWN: 'default', // grey: Jira has no due date to compare
 };
+
+
+// The score is null when Jira has no due date to compare.
+export const formatHealth = (score) =>
+  score === null ? 'Unknown' : `${Math.round(score)} / 100`;
