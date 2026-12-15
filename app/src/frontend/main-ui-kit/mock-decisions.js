@@ -39,4 +39,23 @@ export const MOCK_DECISIONS = [
       },
     ],
   },
+  {
+    id: 'dec-3',
+    title: 'Start marketing campaign on Jan 15',
+    description: 'Campaign starts after the beta launch.',
+    status: 'AT_RISK',
+    dependsOn: ['dec-1'],
+    reviewIssueKey: null,
+    assumptions: [
+    {
+        id: 'asm-3',
+        description: 'Backend milestone is done by Jan 14',
+        source: { product: 'jira', issueKey: 'KAN-1', field: 'duedate' },
+        operator: '<=',
+        expectedValue: '2027-01-14',
+        lastObservedValue: '2027-01-12',
+        status: 'HOLDING',
+      },
+    ],
+  },
 ];
