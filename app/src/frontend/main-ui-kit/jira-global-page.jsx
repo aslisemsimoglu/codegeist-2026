@@ -116,11 +116,13 @@ const App = () => {
   const handleCheck = async () => {
     setIsChecking(true);
     try {
-            // One check evaluates a whole project, so check one decision per project.
+      // One check evaluates a whole project, so check one decision per project.
       const idByProject = new Map(decisions.map((d) => [d.projectId, d.id]));
       await Promise.all([...idByProject.values()].map(checkDecision));
       await loadDecisions();
     } catch (e) {
+      // Reload first: the user may have lost access to some decisions.
+      await loadDecisions();
       setError(e.message);
     } finally {
       setIsChecking(false);
