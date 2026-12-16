@@ -144,7 +144,12 @@ Per project: 30 decisions, 50 assumptions, 25 monitored issues, 500 history even
 4. The first decision becomes `DRIFTED` (health 50), the second `AT_RISK` (health 100), and one review task is created.
 5. Change the date back to 2027-01-05. Both decisions become `VALID` again.
 
-## 9. Open points
+## 9. Open points and known limits
 
-- Decisions cannot be edited or deleted yet. A `deleteDecision` resolver is proposed.
+- Decisions cannot be edited or deleted yet.
 - `duedate` is the only supported Jira field.
+- A user who cannot read one monitored issue sees none of that project's decisions.
+- If a monitored issue is deleted, restricted or moved to another project, the project's decisions may not load or update.
+- Review tasks are not created for issues with a security level, or when the creator cannot create tasks.
+- If the result of creating a review task is uncertain, the app does not retry, to avoid duplicates.
+- Decisions from the old private storage are kept but not imported.
