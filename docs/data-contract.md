@@ -1,7 +1,7 @@
 # Decision Drift – Shared Data Contract
 
-Status: describes the code on `main` as of 2026-12-15. If the code and this file disagree, fix one of them in the same PR.
-Resolver usage examples: [handoff/API_CONTRACT.md](handoff/API_CONTRACT.md).
+Status: describes the code on `main` as of 2026-12-16. If the code and this file disagree, fix one of them in the same PR.
+More detail: [handoff/RELEASE_FINALIZATION.md](handoff/RELEASE_FINALIZATION.md).
 
 ## 1. Core idea
 
@@ -9,6 +9,8 @@ A **Decision** is based on one or more **Assumptions**.
 Each assumption points to a real Jira value (e.g. the due date of KAN-1) and states what we expect it to be.
 When the real value no longer satisfies the expectation, the assumption is **broken**, the decision **drifts**,
 and every decision that depends on it becomes **at risk**.
+
+Decisions are stored per Jira project and shared with the users who can read every Jira issue monitored in that project.
 
 ## 2. Entities
 
@@ -19,12 +21,15 @@ and every decision that depends on it becomes **at risk**.
 | id               | string (UUID)                                     | set by the server                                            |
 | title            | string                                            | required, max 200 characters                                 |
 | description      | string                                            | optional, max 2000 characters                                |
-| ownerAccountId   | string                                            | set by the server from the signed-in user                    |
+| ownerAccountId   | string                                            | the creator, set by the server                               |
+| projectId        | string                                            | Jira project ID, read from Jira by the server                |
+| visibility       | `PROJECT`                                         | set by the server                                            |
 | status           | `VALID` \| `DRIFTED` \| `AT_RISK` \| `UNKNOWN`    | computed by the drift engine, never set by the UI            |
 | healthScore      | number (0–100) \| null                            | own assumptions only; null when a value is unknown           |
-| dependsOn        | string[]                                          | IDs of upstream decisions                                    |
+| dependsOn        | string[]                                          | IDs of upstream decisions in the same Jira project           |
 | riskSources      | string[]                                          | IDs of the drifted decisions that put this one at risk       |
-| reviewIssueKey   | string \| null                                    | Jira review task; currently only for the demo decision       |
+| reviewIssueKey   | string \| null                                    | review task of the current drift, if the user can open it    |
+| reviewEpisodeId  | string \| null                                    | internal; prevents duplicate review tasks                    |
 | confluencePageId | string \| null                                    | reserved, always null for now                                |
 | contextSnapshot  | object \| null                                    | reserved, always null for now                                |
 | assumptions      | Assumption[]                                      | 1 to 10 per decision                                         |
@@ -55,18 +60,18 @@ and every decision that depends on it becomes **at risk**.
 
 ### DriftEvent (history)
 
-| Field                    | Type                                        | Notes                                    |
-|--------------------------|---------------------------------------------|------------------------------------------|
-| id                       | string (UUID)                               |                                          |
-| decisionId               | string                                      |                                          |
-| assumptionId             | string \| null                              | null for propagated events               |
-| type                     | `DRIFT` \| `RISK_PROPAGATED` \| `RECOVERED` |                                          |
-| expectedValue            | string \| null                              | null for propagated events               |
-| observedValue            | string \| null                              | null for propagated events               |
-| driftScore               | number (0–1) \| null                        | null for propagated events               |
-| propagatedFromDecisionId | string \| null                              | the drifted decision that caused it      |
-| trigger                  | `MANUAL` \| `JIRA_UPDATE`                   | `SCHEDULED_SCAN` is planned              |
-| detectedAt               | ISO 8601 string                             |                                          |
+| Field                    | Type                                          | Notes                                    |
+|--------------------------|-----------------------------------------------|------------------------------------------|
+| id                       | string (UUID)                                 |                                          |
+| decisionId               | string                                        |                                          |
+| assumptionId             | string \| null                                | null for propagated events               |
+| type                     | `DRIFT` \| `RISK_PROPAGATED` \| `RECOVERED`   |                                          |
+| expectedValue            | string \| null                                | null for propagated events               |
+| observedValue            | string \| null                                | null for propagated events               |
+| driftScore               | number (0–1) \| null                          | null for propagated events               |
+| propagatedFromDecisionId | string \| null                                | the drifted decision that caused it      |
+| trigger                  | `MANUAL` \| `JIRA_UPDATE` \| `SCHEDULED_SCAN` |                                          |
+| detectedAt               | ISO 8601 string                               |                                          |
 
 ## 3. Status rules
 
@@ -95,39 +100,51 @@ The violation is 7 days, so the drift score is 0.5 and the health score is 50.
 
 Every resolver returns `{ ok: true, data }` or `{ ok: false, error: { code, message } }`.
 
-| Resolver               | Payload                                          | Returns                                                   |
-|------------------------|--------------------------------------------------|-----------------------------------------------------------|
-| `listDecisions`        | –                                                | Decision[]                                                |
-| `getDecision`          | `{ id }`                                         | Decision + `driftEvents` (oldest first)                   |
-| `createDecision`       | `{ title, description, dependsOn, assumptions }` | Decision                                                  |
-| `getDecisionsForIssue` | `{ issueKey }`                                   | Decision[] whose assumptions use this issue               |
-| `checkDecision`        | `{ id }`                                         | new DriftEvent[]; re-evaluates all of the user's decisions |
+| Resolver               | Payload                                                            | Returns                                          |
+|------------------------|--------------------------------------------------------------------|--------------------------------------------------|
+| `listDecisions`        | –                                                                  | Decision[] from every project the user can read  |
+| `getDecision`          | `{ id }`                                                           | Decision + `driftEvents` (oldest first)          |
+| `createDecision`       | `{ title, description, dependsOn, assumptions, shareWithProject }` | Decision                                         |
+| `getDecisionsForIssue` | `{ issueKey }`                                                     | Decision[] whose assumptions use this issue      |
+| `checkDecision`        | `{ id }`                                                           | new DriftEvent[]; re-evaluates the whole project |
+| `getDecisionContext`   | `{ id, issueKey? }`                                                | related Jira issues from Teamwork Graph          |
 
-Read resolvers return the last stored evaluation. Only `createDecision`, `checkDecision` and the Jira monitor evaluate.
+Read resolvers return the last stored evaluation. Only `createDecision`, `checkDecision` and the monitor evaluate.
 
-`createDecision` assumptions contain only `description`, `source` (`product`, `issueKey`, `field`), `operator`,
-`expectedValue` and, optionally, `toleranceDays` and `weight`. The server sets every other field.
+`createDecision` rules:
 
-Error codes: `INVALID_INPUT`, `NOT_FOUND`, `UNAUTHORIZED`, `SOURCE_INACCESSIBLE`, `SOURCE_UNAVAILABLE`, `LIMIT`,
-`CONFLICT`, `WRITE_UNCERTAIN`, `INTERNAL_ERROR`. After `CONFLICT` or `WRITE_UNCERTAIN`, reload before trying again.
+- `shareWithProject` must be `true`, and only after the user gives explicit consent in the form.
+- All assumptions and dependencies must belong to the same Jira project.
+- Assumptions contain only `description`, `source` (`product`, `issueKey`, `field`), `operator`, `expectedValue`
+  and, optionally, `toleranceDays` and `weight`. The server sets every other field.
 
-## 6. Minimum demo flow
+`getDecisionContext` returns `status: AVAILABLE` with `issueKey`, `dueDate`, `relatedIssueKeys`, `hasMore` and `fetchedAt`,
+or `status: UNAVAILABLE` with a `reason`. "Unavailable" does not mean "no related issues".
+
+Error codes: `INVALID_INPUT`, `SHARING_CONFIRMATION_REQUIRED`, `NOT_FOUND`, `UNAUTHORIZED`, `SOURCE_INACCESSIBLE`,
+`SOURCE_UNAVAILABLE`, `LIMIT`, `CONFLICT`, `WRITE_UNCERTAIN`, `INTERNAL_ERROR`.
+After `CONFLICT` or `WRITE_UNCERTAIN`, reload before trying again.
+
+## 6. Monitoring and review tasks
+
+- A Jira issue update re-evaluates the project if a decision uses that issue.
+- An hourly scan evaluates the five projects that have waited longest.
+- Each drift of a decision creates at most one Jira review task, using the creator's Jira permissions.
+- A new drift after a recovery creates a new task. Recovery does not close existing tasks.
+
+## 7. Limits
+
+Per project: 30 decisions, 50 assumptions, 25 monitored issues, 500 history events, 300 KB of stored data.
+
+## 8. Minimum demo flow
 
 1. Create decision "Launch beta on Jan 10" with assumption `KAN-1 duedate <= 2027-01-05`.
 2. Create decision "Start marketing campaign" with assumption `KAN-1 duedate <= 2027-01-20` and `dependsOn` = the first decision.
-3. Change the KAN-1 due date to 2027-01-12 and evaluate.
-4. The first decision becomes `DRIFTED` (health 50), the second `AT_RISK` (health 100), and one Jira review task is created by the monitor.
-5. Change the date back to 2027-01-05 and evaluate. Both decisions become `VALID` again.
+3. Change the KAN-1 due date to 2027-01-12 and wait for the monitor.
+4. The first decision becomes `DRIFTED` (health 50), the second `AT_RISK` (health 100), and one review task is created.
+5. Change the date back to 2027-01-05. Both decisions become `VALID` again.
 
-## 7. Decisions made
+## 9. Open points
 
-- Language: the core engine is TypeScript; the UI and backend services are JavaScript for now.
-- Storage: Forge SQL. The current version stores each user's workspace in one provisional table.
-- First Jira source: `duedate`. JQL counts, numeric fields and manual measurements may follow.
-
-## 8. Open points before submission
-
-- Decisions are visible only to their owner. Team-wide access is not implemented.
-- The Jira monitor works only for one configured user, KAN-1 and the two demo decisions.
-- There is no scheduled scan.
-- The planned six-table schema is not in use. Keep the provisional table or migrate?
+- Decisions cannot be edited or deleted yet. A `deleteDecision` resolver is proposed.
+- `duedate` is the only supported Jira field.
