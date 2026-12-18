@@ -1,110 +1,97 @@
 # Decision Drift
 
-> Keep decisions valid as the world around them changes.
+> Know when your decisions stop being valid.
 
-Decision Drift is an intelligent decision monitoring and risk propagation
-application built on Atlassian Forge for Codegeist 2026.
+Decision Drift is an Atlassian Forge app built for **Codegeist 2026**. It watches the Jira due dates your decisions rely on, tells you when a decision is no longer valid, and shows which other decisions are now at risk.
 
-## Overview
+**Judges:** follow the [Judge Guide](docs/JUDGE_GUIDE.md) to install and test the app.
 
-Organizational decisions rely on assumptions that may become invalid
-as projects, priorities, and business conditions evolve.
+## The problem
 
-Decision Drift aims to continuously monitor these assumptions, detect
-invalidated decisions, identify downstream risks, and initiate timely
-reviews across the Atlassian ecosystem.
+Teams make decisions based on assumptions: "We can launch because the backend will be delivered by Jan 5." When that date moves in Jira, nobody goes back to check the decision or the plans built on top of it.
 
-## Planned Capabilities
+## How it works
 
-- Decision registration and assumption tracking
-- Live Jira data integration
-- Automated decision drift detection
-- Dependency-aware risk propagation
-- Decision health scoring and monitoring
-- Proactive review task generation
-- Confluence decision cards
-- Rovo-powered Decision Auditor
-- Teamwork Graph contextual enrichment
+1. **Record** a decision and the Jira due date it relies on.
+2. **Link** it to the decisions it depends on.
+3. **Change** the due date in Jira as usual. Decision Drift reacts to the update, and an hourly scan acts as a backup.
+4. **See** which decision has drifted and which linked decisions are at risk.
+5. **Review** the drifted decision through a Jira task created by the app.
 
-## Technology Stack
-
-| Layer | Technology |
+| Status | Meaning |
 | --- | --- |
-| Application platform | Atlassian Forge |
-| Runtime | Node.js 24 |
-| Target language | TypeScript |
-| User interface | React and Forge UI Kit |
-| Persistence | Forge SQL |
-| Product integration | Jira and Confluence |
-| Artificial intelligence | Rovo |
-| Contextual intelligence | Teamwork Graph |
-| Version control | Git and GitHub |
+| `VALID` | The assumption holds |
+| `DRIFTED` | The decision's own assumption is broken |
+| `AT_RISK` | Its own assumption holds, but a decision it depends on has drifted or is at risk |
+| `UNKNOWN` | The value cannot be evaluated, for example because the issue has no due date |
 
-## Getting Started
+## Where you use it
 
-### Prerequisites
-
-- Git
-- Node.js 24.22.1 or later within the 24.x release line
-- npm
-- Forge CLI 16.1.0
-- An Atlassian developer account
-- Access to the shared Forge application
-- An Atlassian development site
-
-### Local Development
-
-Clone the repository:
-
-    git clone https://github.com/aslisemsimoglu/codegeist-2026.git
-    cd codegeist-2026
-
-Install the application dependencies:
-
-    cd app
-    npm ci
-
-Authenticate and validate the application:
-
-    forge login
-    forge lint
-
-Deploy and install the application in your assigned development environment.
-
-Do not create or register a separate Forge application.
-
-## Repository Structure
-
-| Directory | Purpose |
+| Place | What it does |
 | --- | --- |
-| `app/` | Forge application source code |
-| `scripts/` | Local development utilities |
-| `docs/` | Planned architecture and development documentation |
-| `demo/` | Planned demonstration scenarios and assets |
+| Jira: **Decision Drift** page | Decision list, health, details, history and manual checks |
+| Jira: **Related Decisions** issue panel | Shows the decisions that rely on the open issue |
+| Rovo agent: **Decision Drift Auditor** | Lists risks and explains stored decisions in chat |
+| Confluence macro: **Decision Drift Health** | Shows decision health on a page |
+| Teamwork Graph | Adds related Jira issues to the decision details |
 
-## Development Workflow
+Rovo and Confluence are optional. The main workflow runs in Jira.
 
-- Create a dedicated branch for each feature or fix.
-- Keep source code, documentation, and commit messages in English.
-- Submit changes through pull requests.
-- Review changes before merging into the main branch.
-- Never commit credentials, API tokens, or local secrets.
-- Use independent Forge development environments.
+## Technology
 
-## Project Status
+Atlassian Forge, UI Kit (React), Forge SQL, Jira Cloud REST API, Rovo agent and actions, Teamwork Graph, Node.js 24. The drift and risk engine is rule-based and written in TypeScript. The app does not call any external AI service.
 
-Active development.
+## Privacy and permissions
 
-The Forge application has been registered with initial Jira global page
-and issue panel modules. Product capabilities are under development.
+- Decisions are shared inside a Jira project only after the author agrees.
+- A user sees a project's decisions only if they can read **every** Jira issue monitored in that project.
+- Background checks and review tasks use the Jira permissions of the decision's author.
+- The Rovo agent is read-only and follows the same access rules.
+- Review tasks use a generic title, so they do not reveal the decision.
 
-## Development Team
+| Scope | Why it is needed |
+| --- | --- |
+| `read:jira-work` | Read due dates and check access to issues |
+| `write:jira-work` | Create review tasks |
+| `read:graph:issue:jira` | Show related issues from Teamwork Graph |
+
+## Current limits
+
+- Assumptions can monitor Jira due dates only.
+- Linked decisions must belong to the same Jira project.
+- Up to 30 decisions and 25 monitored issues per project.
+- Decisions cannot be edited or deleted yet.
+- Review tasks stay open after a decision recovers, so the team can close them after the review.
+
+## Development
+
+Requirements: Node.js 24, npm, Forge CLI and access to the shared Forge app. Do not register a separate app.
+
+```
+cd app
+npm ci
+npm run typecheck:core
+npm run build:core
+npm run test:all
+forge login
+forge lint
+forge deploy -e <your-environment>
+forge install -e <your-environment>
+```
+
+Run `npm run build:core` before every deploy or tunnel, because the generated files are not stored in Git.
+
+| Folder | Content |
+| --- | --- |
+| `app/src/core` | Drift and risk engine |
+| `app/src/backend` | Resolvers, storage, monitoring and Rovo actions |
+| `app/src/frontend` | Jira pages and Confluence macro |
+| `app/tests` | Automated tests |
+| `docs` | Judge guide, data contract and technical notes |
+
+## Team
 
 - Aslı Şemşimoğlu
-- Beyza
+- Beyza Nur Keskin
 
-## Hackathon
-
-Atlassian Codegeist 2026
-
-Target category: Business Teams
+Codegeist 2026, category: **Apps for Business Teams**
